@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thám Tử Dữ Liệu: Bảng hay Biểu đồ?</title>
+    
+    <!-- 1. Tailwind CSS (Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. React & ReactDOM (Core) - Sử dụng CDNJS cho ổn định -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- 3. Babel (Để trình duyệt hiểu code React) -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+    <!-- Font chữ Nunito -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.8s ease-out forwards;
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Loading Spinner */
+        #loading {
+            position: fixed; inset: 0; background: #fff; z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 1.5rem; color: #4f46e5; font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-indigo-50 text-gray-800">
+    
+    <!-- Màn hình chờ khi đang tải thư viện -->
+    <div id="loading">
+        Đang tải dữ liệu thám tử... 🕵️‍♂️
+    </div>
+
+    <!-- Nơi ứng dụng React sẽ hiển thị -->
+    <div id="root"></div>
+
+    <!-- Script chính -->
+    <script type="text/babel">
+        // Tắt màn hình loading khi script bắt đầu chạy
+        document.getElementById('loading').style.display = 'none';
+
+        // --- 1. ICON COMPONENTS ---
+        const IconWrapper = ({ children, className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+
+        const SearchIcon = (props) => <IconWrapper {...props}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></IconWrapper>;
+        const TableIcon = (props) => <IconWrapper {...props}><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></IconWrapper>;
+        const BarChart3Icon = (props) => <IconWrapper {...props}><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></IconWrapper>;
+        const ArrowDownIcon = (props) => <IconWrapper {...props}><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></IconWrapper>;
+        const LightbulbIcon = (props) => <IconWrapper {...props}><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></IconWrapper>;
+        const CheckCircle2Icon = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></IconWrapper>;
+        const XIcon = (props) => <IconWrapper {...props}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></IconWrapper>;
+        const StarIcon = (props) => <IconWrapper {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></IconWrapper>;
+        const BookOpenIcon = (props) => <IconWrapper {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></IconWrapper>;
+
+        // --- 2. DATA ---
+        const breakfastData = [
+            { name: 'Bánh mì', value: 12, color: 'bg-orange-400', text: 'text-orange-600' },
+            { name: 'Xôi', value: 8, color: 'bg-green-400', text: 'text-green-600' },
+            { name: 'Phở', value: 6, color: 'bg-blue-400', text: 'text-blue-600' },
+        ];
+
+        // --- 3. COMPONENTS ---
+
+        const ScrollReveal = ({ children, className = "" }) => {
+            const [isVisible, setIsVisible] = React.useState(false);
+            const domRef = React.useRef();
+
+            React.useEffect(() => {
+                const observer = new IntersectionObserver(entries => {
+                    entries.forEach(entry => {
+                        // Chỉ hiện khi bắt đầu nhìn thấy, và giữ nguyên trạng thái để tránh nhấp nháy
+                        if(entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    });
+                }, { threshold: 0.1 }); // 10% hiện ra là kích hoạt
+                
+                const currentElement = domRef.current;
+                if (currentElement) observer.observe(currentElement);
+                return () => {
+                    if (currentElement) observer.unobserve(currentElement);
+                };
+            }, []);
+
+            return (
+                <div
+                    ref={domRef}
+                    className={`transition-all duration-1000 transform ${
+                        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'
+                    } ${className}`}
+                >
+                    {children}
+                </div>
+            );
+        };
+
+        const Header = () => (
+            <header className="bg-indigo-600/95 backdrop-blur-sm text-white p-4 shadow-lg sticky top-0 z-50 transition-all">
+                <div className="max-w-4xl mx-auto flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <div className="bg-yellow-400 p-1.5 rounded-full text-indigo-900 shadow-md">
+                            <SearchIcon className="w-5 h-5" />
+                        </div>
+                        <h1 className="text-lg md:text-xl font-extrabold tracking-tight">Thám Tử Dữ Liệu</h1>
+                    </div>
+                    <div className="text-xs md:text-sm bg-indigo-800 px-4 py-1.5 rounded-full font-bold shadow-inner border border-indigo-700">
+                        Bài học chuẩn bị: Unit 2
+                    </div>
+                </div>
+            </header>
+        );
+
+        const Hero = () => (
+            <section className="min-h-[85vh] flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-indigo-50 to-white relative overflow-hidden">
+                <div className="absolute top-10 left-10 opacity-10 animate-bounce delay-700 text-indigo-900"><TableIcon className="w-32 h-32" /></div>
+                <div className="absolute bottom-20 right-10 opacity-10 animate-pulse text-indigo-900"><BarChart3Icon className="w-40 h-40" /></div>
+                
+                <div className="bg-white p-5 rounded-full mb-8 shadow-xl animate-fade-in-up border-4 border-indigo-100">
+                    <SearchIcon className="w-16 h-16 text-indigo-600" />
+                </div>
+                
+                <h1 className="text-4xl md:text-6xl font-extrabold text-indigo-900 mb-6 leading-tight max-w-3xl animate-fade-in-up">
+                    Bí mật phía sau <br/> <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-pink-600">Những Con Số</span>
+                </h1>
+                
+                <p className="text-lg md:text-2xl text-gray-600 max-w-xl mb-12 leading-relaxed animate-fade-in-up">
+                    Chào các thám tử nhí! 👋 <br/>
+                    Nhiệm vụ hôm nay: Tìm cách "biến hình" cho dữ liệu để ai nhìn vào cũng hiểu ngay lập tức.
+                </p>
+
+                <div className="animate-bounce text-indigo-400 flex flex-col items-center gap-2 mt-4">
+                    <span className="text-sm font-bold uppercase tracking-widest text-indigo-300">Cuộn xuống để khám phá</span>
+                    <ArrowDownIcon className="w-8 h-8" />
+                </div>
+            </section>
+        );
+
+        const Section1_TheProblem = () => (
+            <section className="py-24 px-6 max-w-3xl mx-auto">
+                <ScrollReveal>
+                    <div className="bg-yellow-50 border-l-8 border-yellow-400 p-8 rounded-r-2xl shadow-lg mb-10 transform hover:scale-[1.02] transition duration-300">
+                        <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center gap-3">
+                            <LightbulbIcon className="w-8 h-8 text-yellow-500 fill-current" />
+                            Tình huống: Bữa sáng Căng tin
+                        </h2>
+                        <p className="text-gray-700 text-lg mb-6 leading-relaxed">
+                            Thầy Hiệu trưởng muốn biết học sinh khối 4 thích ăn món gì nhất. Cô bán hàng vội quá nên đưa cho thầy một tờ giấy ghi chép như sau:
+                        </p>
+                        
+                        <div className="bg-white border-2 border-dashed border-gray-400 p-8 rounded-xl font-mono text-gray-600 relative shadow-sm">
+                            <div className="absolute -top-4 -left-4 bg-red-500 text-white px-4 py-1 text-sm font-bold rotate-[-5deg] shadow-md rounded">Dữ liệu thô</div>
+                            <p className="text-lg">"Bánh mì: 12 bạn, Xôi: 8 bạn, Phở: 6 bạn... (chữ viết ngoằn ngoèo, lem luốc)"</p>
+                        </div>
+                    </div>
+
+                    <div className="text-center space-y-2">
+                        <p className="text-2xl text-indigo-800 font-bold">🤔 Theo em, cách viết trên có dễ nhìn không?</p>
+                        <p className="text-gray-500 text-lg">Chắc chắn là hơi khó nhìn và khó so sánh rồi đúng không nào?</p>
+                    </div>
+                </ScrollReveal>
+            </section>
+        );
+
+        const Section2_Table = () => (
+            <section className="py-24 px-6 bg-blue-50/50">
+                <div className="max-w-5xl mx-auto grid md:grid-cols-2 gap-16 items-center">
+                    <ScrollReveal>
+                        <div className="order-2 md:order-1 relative group">
+                            <div className="absolute -inset-1 bg-gradient-to-r from-blue-400 to-indigo-400 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000"></div>
+                            <div className="relative bg-white p-6 rounded-xl shadow-xl border border-blue-100 transform rotate-2 group-hover:rotate-0 transition duration-500">
+                                <table className="w-full text-left">
+                                    <thead className="bg-blue-100 text-blue-900">
+                                        <tr>
+                                            <th className="p-4 rounded-tl-lg font-bold">Món ăn</th>
+                                            <th className="p-4 text-right rounded-tr-lg font-bold">Số lượng</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {breakfastData.map((d, i) => (
+                                            <tr key={i} className="hover:bg-blue-50 transition">
+                                                <td className="p-4 font-semibold text-gray-700">{d.name}</td>
+                                                <td className="p-4 text-right font-bold text-blue-600 text-lg">{d.value}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className="text-center mt-6 text-sm text-gray-500 italic font-medium">Hình 1: Dữ liệu được trình bày dạng Bảng</p>
+                        </div>
+                    </ScrollReveal>
+
+                    <ScrollReveal className="order-1 md:order-2">
+                        <div className="bg-blue-600 w-16 h-16 rounded-2xl flex items-center justify-center mb-6 text-white shadow-lg shadow-blue-200">
+                            <TableIcon className="w-8 h-8" />
+                        </div>
+                        <h2 className="text-4xl font-extrabold text-gray-800 mb-6">Công cụ 1: Bảng (Table)</h2>
+                        <div className="space-y-5 text-gray-700 text-lg leading-relaxed">
+                            <p>
+                                Đây giống như chiếc <strong className="text-blue-600">"Kính lúp"</strong> của thám tử.
+                            </p>
+                            <p>
+                                Bảng sắp xếp thông tin vào các <span className="bg-blue-100 px-2 py-0.5 rounded-md font-bold text-blue-800 border border-blue-200">cột</span> và <span className="bg-blue-100 px-2 py-0.5 rounded-md font-bold text-blue-800 border border-blue-200">hàng</span> ngay ngắn.
+                            </p>
+                            <div className="bg-white p-5 rounded-xl border-l-4 border-blue-500 shadow-md">
+                                <h3 className="font-bold text-blue-700 mb-2 uppercase tracking-wide text-sm">Khi nào dùng?</h3>
+                                <p className="text-base font-medium">Khi em cần xem <strong>chi tiết</strong> và cần những con số <strong>chính xác</strong> tuyệt đối.</p>
+                            </div>
+                        </div>
+                    </ScrollReveal>
+                </div>
+            </section>
+        );
+
+        const Section3_Chart = () => (
+            <section className="py-24 px-6 bg-orange-50/50">
+                <div className="max-w-5xl mx-auto grid md:grid-cols-2 gap-16 items-center">
+                    <ScrollReveal>
+                        <div className="bg-orange-500 w-16 h-16 rounded-2xl flex items-center justify-center mb-6 text-white shadow-lg shadow-orange-200">
+                            <BarChart3Icon className="w-8 h-8" />
+                        </div>
+                        <h2 className="text-4xl font-extrabold text-gray-800 mb-6">Công cụ 2: Biểu đồ (Chart)</h2>
+                        <div className="space-y-5 text-gray-700 text-lg leading-relaxed">
+                            <p>
+                                Đây giống như chiếc <strong className="text-orange-600">"Ống nhòm"</strong> để nhìn xa.
+                            </p>
+                            <p>
+                                Thay vì những con số, biểu đồ dùng các <span className="bg-orange-100 px-2 py-0.5 rounded-md font-bold text-orange-800 border border-orange-200">cột cao thấp</span> hoặc hình ảnh.
+                            </p>
+                            <div className="bg-white p-5 rounded-xl border-l-4 border-orange-500 shadow-md">
+                                <h3 className="font-bold text-orange-700 mb-2 uppercase tracking-wide text-sm">Khi nào dùng?</h3>
+                                <p className="text-base font-medium">Khi em muốn <strong>so sánh nhanh</strong> (cái nào nhiều nhất, ít nhất) mà không cần đọc từng số.</p>
+                            </div>
+                        </div>
+                    </ScrollReveal>
+
+                    <ScrollReveal>
+                        <div className="bg-white p-8 pb-4 rounded-xl shadow-xl border border-orange-100 transform -rotate-1 hover:rotate-0 transition duration-500 h-80 flex items-end justify-around gap-6 relative overflow-hidden">
+                            {/* Grid lines background */}
+                            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{backgroundImage: 'linear-gradient(#ccc 1px, transparent 1px)', backgroundSize: '100% 40px'}}></div>
+                            
+                            {breakfastData.map((item, idx) => (
+                                <div key={idx} className="flex flex-col items-center w-full group cursor-pointer relative z-10">
+                                    <div className="mb-3 text-lg font-bold text-gray-500 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-4 group-hover:translate-y-0 bg-white px-2 rounded shadow-sm border">
+                                        {item.value}
+                                    </div>
+                                    <div 
+                                        className={`w-full ${item.color} rounded-t-lg transition-all duration-1000 ease-out hover:brightness-110 relative shadow-md group-hover:shadow-lg`}
+                                        style={{ height: `${item.value * 16}px` }}
+                                    >
+                                        <div className="absolute top-0 right-0 w-1/2 h-full bg-white opacity-20 rounded-tr-lg"></div>
+                                    </div>
+                                    <div className="mt-4 font-bold text-gray-700 text-lg">{item.name}</div>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-center mt-6 text-sm text-gray-500 italic font-medium">Hình 2: Dữ liệu vẽ thành Biểu đồ cột</p>
+                    </ScrollReveal>
+                </div>
+            </section>
+        );
+
+        const Section4_Comparison = () => (
+            <section className="py-24 px-6 max-w-4xl mx-auto">
+                <ScrollReveal>
+                    <div className="text-center mb-12">
+                        <h2 className="text-3xl font-bold text-gray-800 mb-4">Vậy... Ai lợi hại hơn?</h2>
+                        <p className="text-xl text-gray-600">Câu trả lời là: <span className="font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-lg">Tùy vào mục đích của em!</span></p>
+                    </div>
+
+                    <div className="overflow-hidden bg-white rounded-2xl shadow-xl border border-gray-200">
+                        <div className="grid grid-cols-3 bg-indigo-600 text-white font-bold text-center py-5 text-sm md:text-lg">
+                            <div className="p-2 flex items-center justify-center">Tiêu chí</div>
+                            <div className="p-2 flex flex-col items-center gap-2">
+                                <TableIcon className="w-6 h-6 md:w-8 md:h-8 opacity-80" />
+                                BẢNG
+                            </div>
+                            <div className="p-2 flex flex-col items-center gap-2">
+                                <BarChart3Icon className="w-6 h-6 md:w-8 md:h-8 opacity-80" />
+                                BIỂU ĐỒ
+                            </div>
+                        </div>
+                        
+                        <div className="divide-y divide-gray-100 text-gray-700">
+                            <div className="grid grid-cols-3 py-6 items-center text-center hover:bg-gray-50 transition duration-200">
+                                <div className="font-semibold px-4 text-left md:text-center text-sm md:text-lg">Muốn xem con số chính xác</div>
+                                <div className="text-green-500 flex justify-center transform hover:scale-125 transition"><CheckCircle2Icon className="w-8 h-8" /></div>
+                                <div className="text-gray-300 flex justify-center"><XIcon className="w-8 h-8" /></div>
+                            </div>
+                            
+                            <div className="grid grid-cols-3 py-6 items-center text-center hover:bg-gray-50 transition duration-200">
+                                <div className="font-semibold px-4 text-left md:text-center text-sm md:text-lg">Muốn so sánh cao - thấp thật nhanh</div>
+                                <div className="text-gray-300 flex justify-center"><XIcon className="w-8 h-8" /></div>
+                                <div className="text-green-500 flex justify-center transform hover:scale-125 transition"><CheckCircle2Icon className="w-8 h-8" /></div>
+                            </div>
+                            
+                            <div className="grid grid-cols-3 py-6 items-center text-center hover:bg-gray-50 transition duration-200">
+                                <div className="font-semibold px-4 text-left md:text-center text-sm md:text-lg">Nhìn tổng thể bức tranh</div>
+                                <div className="text-gray-400 font-medium text-sm md:text-base">Khó hơn</div>
+                                <div className="text-green-600 font-bold text-sm md:text-base bg-green-50 px-3 py-1 rounded-full inline-block">Rất dễ</div>
+                            </div>
+                        </div>
+                    </div>
+                </ScrollReveal>
+            </section>
+        );
+
+        const QuizScenario = ({ question, optionA, optionB, correct, explanation }) => {
+            const [selected, setSelected] = React.useState(null);
+
+            return (
+                <div className="bg-white p-8 rounded-2xl shadow-md border-l-8 border-indigo-500 mb-8 transform transition hover:shadow-lg">
+                    <h3 className="text-lg md:text-xl font-bold text-gray-800 mb-6 leading-snug">{question}</h3>
+                    <div className="grid md:grid-cols-2 gap-4">
+                        <button
+                            onClick={() => setSelected('A')}
+                            className={`p-5 rounded-xl border-2 text-left transition duration-200 flex items-center gap-3 ${
+                                selected === 'A' 
+                                    ? (correct === 'A' ? 'bg-green-50 border-green-500 text-green-900 shadow-inner' : 'bg-red-50 border-red-500 text-red-900 shadow-inner')
+                                    : 'border-gray-200 hover:border-indigo-400 hover:bg-indigo-50'
+                            }`}
+                        >
+                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${selected === 'A' ? (correct === 'A' ? 'border-green-600 bg-green-600 text-white' : 'border-red-600 bg-red-600 text-white') : 'border-gray-400'}`}>A</div>
+                            <span className="font-semibold">{optionA}</span>
+                        </button>
+                        <button
+                            onClick={() => setSelected('B')}
+                            className={`p-5 rounded-xl border-2 text-left transition duration-200 flex items-center gap-3 ${
+                                selected === 'B' 
+                                    ? (correct === 'B' ? 'bg-green-50 border-green-500 text-green-900 shadow-inner' : 'bg-red-50 border-red-500 text-red-900 shadow-inner')
+                                    : 'border-gray-200 hover:border-indigo-400 hover:bg-indigo-50'
+                            }`}
+                        >
+                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${selected === 'B' ? (correct === 'B' ? 'border-green-600 bg-green-600 text-white' : 'border-red-600 bg-red-600 text-white') : 'border-gray-400'}`}>B</div>
+                            <span className="font-semibold">{optionB}</span>
+                        </button>
+                    </div>
+                    {selected && (
+                        <div className={`mt-6 p-4 rounded-xl text-base flex items-start gap-3 animate-fade-in-up ${selected === correct ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>
+                            {selected === correct ? <CheckCircle2Icon className="w-6 h-6 shrink-0 mt-0.5" /> : <XIcon className="w-6 h-6 shrink-0 mt-0.5" />}
+                            <div>
+                                <strong className="block mb-1">{selected === correct ? "Chính xác! 🎉" : "Thử lại nhé! 🤔"}</strong> 
+                                {explanation}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const Section5_Practice = () => (
+            <section className="py-24 px-6 max-w-4xl mx-auto my-12 bg-gradient-to-br from-indigo-100 to-white rounded-[3rem] shadow-inner">
+                <ScrollReveal>
+                    <div className="text-center mb-12">
+                        <div className="inline-block p-4 bg-yellow-400 rounded-full mb-6 shadow-lg rotate-12">
+                            <StarIcon className="w-10 h-10 text-white fill-current" />
+                        </div>
+                        <h2 className="text-4xl font-extrabold text-indigo-900 mb-2">Thử thách Thám tử</h2>
+                        <p className="text-xl text-gray-600">Em hãy giúp mọi người chọn đúng công cụ nhé!</p>
+                    </div>
+
+                    <QuizScenario 
+                        question="Tình huống 1: Cô Y tế muốn ghi lại cân nặng chính xác của từng bạn để lưu vào hồ sơ sức khỏe."
+                        optionA="Dùng Bảng (Table)"
+                        optionB="Dùng Biểu đồ (Chart)"
+                        correct="A"
+                        explanation="Vì cô cần con số chính xác và chi tiết cho từng người, nên Bảng là lựa chọn tốt nhất."
+                    />
+
+                    <QuizScenario 
+                        question="Tình huống 2: Thầy Hiệu trưởng muốn biết lớp nào đông nhất trường chỉ trong 1 cái liếc mắt."
+                        optionA="Dùng Bảng (Table)"
+                        optionB="Dùng Biểu đồ (Chart)"
+                        correct="B"
+                        explanation="Vì thầy cần so sánh nhanh xem cột nào cao nhất, Biểu đồ sẽ giúp thầy nhìn thấy ngay lập tức mà không cần đọc số."
+                    />
+                </ScrollReveal>
+            </section>
+        );
+
+        const Footer = () => (
+            <footer className="bg-indigo-900 text-indigo-200 py-16 px-6 text-center mt-12">
+                <div className="max-w-2xl mx-auto">
+                    <BookOpenIcon className="w-16 h-16 mx-auto mb-6 text-indigo-400 opacity-80" />
+                    <h2 className="text-3xl font-bold text-white mb-6">Chuẩn bị đến lớp</h2>
+                    <p className="mb-8 leading-relaxed text-lg text-indigo-100">
+                        Các em đã nắm được bí mật của <strong>Bảng</strong> và <strong>Biểu đồ</strong> rồi đấy. 
+                        <br/>
+                        Về nhà, hãy thử nhìn xung quanh xem người lớn đang dùng Bảng hay Biểu đồ cho các thông tin trên tivi hay báo chí nhé!
+                    </p>
+                    <div className="inline-block bg-indigo-700 hover:bg-indigo-600 transition px-8 py-4 rounded-full text-base font-bold tracking-wide text-white shadow-lg border border-indigo-500">
+                        Hẹn gặp lại các em ở bài học: <br/>"Vẽ và Diễn giải Bức tranh"
+                    </div>
+                    <div className="mt-12 text-sm text-indigo-500">
+                        © 2024 Vinschool Grand Park - Grade 4 IT
+                    </div>
+                </div>
+            </footer>
+        );
+
+        const App = () => {
+            return (
+                <div className="font-sans text-gray-800 selection:bg-yellow-200 selection:text-indigo-900">
+                    <Header />
+                    <main>
+                        <Hero />
+                        <Section1_TheProblem />
+                        <Section2_Table />
+                        <Section3_Chart />
+                        <Section4_Comparison />
+                        <Section5_Practice />
+                    </main>
+                    <Footer />
+                </div>
+            );
+        };
+
+        const rootElement = document.getElementById('root');
+        if (rootElement) {
+            const root = ReactDOM.createRoot(rootElement);
+            root.render(<App />);
+        } else {
+            console.error("Không tìm thấy thẻ có id='root'");
+            document.body.innerHTML = "<h1>Lỗi: Không tìm thấy thẻ root để hiển thị ứng dụng.</h1>";
+        }
+
+    </script>
+</body>
+</html>
